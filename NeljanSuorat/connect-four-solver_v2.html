@@ -1,0 +1,1016 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Connect Four Solver — Move Analyzer</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --accent: #38bdf8;
+    --accent2: #818cf8;
+    --p1: #f59e0b;
+    --p2: #ef4444;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --win: #22c55e;
+    --warn: #f97316;
+    --bad: #ef4444;
+    --board: #1d4ed8;
+    --hole: #0f172a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 24px 16px;
+  }
+  h1 {
+    margin: 0 0 6px;
+    font-size: 1.6rem;
+    letter-spacing: -0.5px;
+  }
+  .subtitle {
+    color: var(--muted);
+    font-size: 0.9rem;
+    margin-bottom: 18px;
+  }
+  .top-bar {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    margin-bottom: 16px;
+    width: 100%;
+    max-width: 720px;
+  }
+  .top-bar label {
+    color: var(--muted);
+    font-size: 0.85rem;
+  }
+  select, button {
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 8px 14px;
+    font-size: 0.9rem;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  button:hover {
+    border-color: var(--accent);
+    background: #23324a;
+  }
+  button.primary {
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border: none;
+    color: #fff;
+    font-weight: 600;
+  }
+  button.primary:hover {
+    filter: brightness(1.1);
+  }
+  .layout {
+    display: flex;
+    gap: 24px;
+    flex-wrap: wrap;
+    justify-content: center;
+    width: 100%;
+    max-width: 960px;
+  }
+  .board-wrap {
+    position: relative;
+  }
+  .board {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 8px;
+    background: var(--board);
+    padding: 12px;
+    border-radius: 16px;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.4);
+    user-select: none;
+  }
+  .cell {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    background: var(--hole);
+    box-shadow: inset 0 2px 6px rgba(0,0,0,0.5);
+    cursor: pointer;
+    transition: transform 0.15s, box-shadow 0.15s;
+    position: relative;
+  }
+  .cell:hover {
+    transform: scale(1.05);
+    box-shadow: inset 0 2px 6px rgba(0,0,0,0.5), 0 0 0 2px var(--accent);
+  }
+  .cell.p1 { background: radial-gradient(circle at 35% 35%, #fbbf24, var(--p1)); }
+  .cell.p2 { background: radial-gradient(circle at 35% 35%, #fca5a5, var(--p2)); }
+  .cell.win { box-shadow: 0 0 0 3px var(--win), inset 0 2px 6px rgba(0,0,0,0.5); animation: pulse 1s infinite; }
+  @keyframes pulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.08); }
+  }
+  .drop-indicator {
+    position: absolute;
+    top: -28px;
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.15s, left 0.15s;
+    z-index: 2;
+  }
+  .drop-indicator.active { opacity: 0.6; }
+  .side-panel {
+    min-width: 280px;
+    max-width: 340px;
+    flex: 1;
+  }
+  .panel-box {
+    background: var(--panel);
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 14px;
+    border: 1px solid #334155;
+  }
+  .panel-box h3 {
+    margin: 0 0 10px;
+    font-size: 0.95rem;
+    color: var(--accent);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .status {
+    font-size: 1.05rem;
+    font-weight: 600;
+  }
+  .status .turn-p1 { color: var(--p1); }
+  .status .turn-p2 { color: var(--p2); }
+  .analysis {
+    font-size: 0.9rem;
+    line-height: 1.5;
+  }
+  .analysis .rank-best { color: var(--win); font-weight: 700; }
+  .analysis .rank-good { color: #a3e635; }
+  .analysis .rank-ok { color: var(--warn); }
+  .analysis .rank-bad { color: var(--bad); font-weight: 700; }
+  .move-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-height: 220px;
+    overflow-y: auto;
+    padding-right: 4px;
+  }
+  .move-list::-webkit-scrollbar { width: 6px; }
+  .move-list::-webkit-scrollbar-thumb { background: #475569; border-radius: 3px; }
+  .move-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 10px;
+    border-radius: 6px;
+    background: #0f172a;
+    font-size: 0.85rem;
+  }
+  .move-row.best { outline: 1px solid var(--win); }
+  .move-row.yours { outline: 1px solid var(--accent); }
+  .move-row .col-label { font-weight: 600; width: 60px; }
+  .move-row .score { font-family: ui-monospace, monospace; color: var(--muted); }
+  .bar {
+    height: 6px;
+    border-radius: 3px;
+    background: var(--accent);
+    margin-top: 4px;
+    transition: width 0.3s;
+  }
+  .thinking {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--muted);
+    font-size: 0.85rem;
+    margin-top: 8px;
+  }
+  .spinner {
+    width: 16px; height: 16px;
+    border: 2px solid var(--accent);
+    border-top-color: transparent;
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .legend {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    font-size: 0.8rem;
+    color: var(--muted);
+    margin-top: 6px;
+  }
+  .legend span { display: flex; align-items: center; gap: 4px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+
+  /* Victory Modal */
+  .victory-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.85);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.4s ease;
+  }
+  .victory-overlay.active {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .victory-box {
+    background: var(--panel);
+    border-radius: 20px;
+    padding: 24px;
+    max-width: 520px;
+    width: 90%;
+    text-align: center;
+    border: 2px solid var(--win);
+    box-shadow: 0 0 60px rgba(34,197,94,0.3);
+    transform: scale(0.9);
+    transition: transform 0.4s ease;
+  }
+  .victory-overlay.active .victory-box {
+    transform: scale(1);
+  }
+  .victory-title {
+    font-size: 1.8rem;
+    font-weight: 800;
+    color: var(--win);
+    margin-bottom: 12px;
+    text-shadow: 0 0 20px rgba(34,197,94,0.4);
+  }
+  .victory-sub {
+    color: var(--muted);
+    font-size: 1rem;
+    margin-bottom: 16px;
+  }
+  .victory-video {
+    width: 100%;
+    max-height: 320px;
+    border-radius: 12px;
+    background: #000;
+    object-fit: contain;
+  }
+  .victory-close {
+    margin-top: 16px;
+    padding: 10px 28px;
+    font-size: 1rem;
+    border-radius: 10px;
+    border: none;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    color: #fff;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .victory-close:hover {
+    filter: brightness(1.15);
+  }
+  .confetti {
+    position: fixed;
+    width: 10px;
+    height: 10px;
+    background: var(--win);
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: 1001;
+    animation: confetti-fall 2.5s ease-out forwards;
+  }
+  @keyframes confetti-fall {
+    0% { transform: translateY(-20px) rotate(0deg); opacity: 1; }
+    100% { transform: translateY(100vh) rotate(720deg); opacity: 0; }
+  }
+
+  @media (max-width: 640px) {
+    .cell { width: 40px; height: 40px; }
+    .drop-indicator { width: 40px; height: 40px; top: -20px; }
+    h1 { font-size: 1.25rem; }
+    .victory-title { font-size: 1.3rem; }
+  }
+</style>
+</head>
+<body>
+
+<h1>Connect Four Solver</h1>
+<div class="subtitle">Play against the AI or a friend. Get instant move analysis — just like GNU Backgammon.</div>
+
+<div class="top-bar">
+  <label>Mode:
+    <select id="modeSelect" onchange="onModeChange()">
+      <option value="ai" selected>vs AI</option>
+      <option value="2p">2 Players</option>
+    </select>
+  </label>
+  <label id="depthLabel">AI Depth:
+    <select id="depthSelect">
+      <option value="5">5 — Fast</option>
+      <option value="7" selected>7 — Strong</option>
+      <option value="9">9 — Beast</option>
+      <option value="11">11 — Deep</option>
+    </select>
+  </label>
+  <label id="firstLabel">First move:
+    <select id="firstSelect">
+      <option value="p1" selected>Player 1 (Yellow)</option>
+      <option value="p2">Player 2 (Red)</option>
+    </select>
+  </label>
+  <button class="primary" onclick="newGame()">New Game</button>
+  <button onclick="undoMove()">Undo</button>
+  <button onclick="toggleAnalysis()" id="analysisBtn">Analysis: ON</button>
+</div>
+
+<div class="layout">
+  <div class="board-wrap">
+    <div class="drop-indicator" id="dropIndicator"></div>
+    <div class="board" id="board"></div>
+  </div>
+
+  <div class="side-panel">
+    <div class="panel-box">
+      <h3>Game Status</h3>
+      <div class="status" id="status">Player 1's turn — click a column to drop.</div>
+      <div class="thinking" id="thinking" style="display:none">
+        <div class="spinner"></div>
+        <span>AI is thinking…</span>
+      </div>
+    </div>
+
+    <div class="panel-box" id="analysisPanel">
+      <h3>Move Analysis</h3>
+      <div class="analysis" id="analysisText">Make a move to see analysis.</div>
+      <div class="move-list" id="moveList"></div>
+      <div class="legend">
+        <span><span class="dot" style="background:var(--win)"></span> Best</span>
+        <span><span class="dot" style="background:var(--accent)"></span> Your move</span>
+      </div>
+    </div>
+
+    <div class="panel-box">
+      <h3>How it works</h3>
+      <div style="font-size:0.85rem;color:var(--muted);line-height:1.5">
+        The AI uses <strong>minimax with alpha-beta pruning</strong> to search ahead.
+        After every move, the solver evaluates <em>all</em> legal moves from
+        the previous position and ranks them. If your move wasn't #1, you'll see
+        exactly what the best move was and how much advantage you left on the table.
+        In <strong>2 Players</strong> mode, analysis evaluates the move the current player just made.
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Victory Modal -->
+<div class="victory-overlay" id="victoryOverlay">
+  <div class="victory-box">
+    <div class="victory-title" id="victoryTitle">Victory!</div>
+    <div class="victory-sub" id="victorySub">Someone did the impossible!</div>
+    <video class="victory-video" id="victoryVideo" muted playsinline loop>
+      <source src="Mediafiles/jude-grok-lesotus-2.mp4" type="video/mp4">
+      Your browser does not support the video tag.
+    </video>
+    <button class="victory-close" onclick="closeVictory()">Keep Playing</button>
+  </div>
+</div>
+
+<script>
+/* ===================== CONNECT FOUR SOLVER ===================== */
+
+const ROWS = 6;
+const COLS = 7;
+const P1 = 1;
+const P2 = 2;
+const EMPTY = 0;
+
+let board = [];
+let currentPlayer = P1;
+let gameOver = false;
+let analysisEnabled = true;
+let moveHistory = [];
+let lastAnalysis = null;
+let gameMode = 'ai'; // 'ai' or '2p'
+
+const boardEl = document.getElementById('board');
+const statusEl = document.getElementById('status');
+const thinkingEl = document.getElementById('thinking');
+const analysisTextEl = document.getElementById('analysisText');
+const moveListEl = document.getElementById('moveList');
+const dropIndicator = document.getElementById('dropIndicator');
+const victoryOverlay = document.getElementById('victoryOverlay');
+const victoryTitle = document.getElementById('victoryTitle');
+const victorySub = document.getElementById('victorySub');
+const victoryVideo = document.getElementById('victoryVideo');
+
+function initBoard() {
+  board = Array.from({ length: ROWS }, () => Array(COLS).fill(EMPTY));
+}
+
+function createBoardUI() {
+  boardEl.innerHTML = '';
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.dataset.r = r;
+      cell.dataset.c = c;
+      cell.addEventListener('click', () => onColumnClick(c));
+      cell.addEventListener('mouseenter', () => showDropPreview(c));
+      boardEl.appendChild(cell);
+    }
+  }
+  boardEl.addEventListener('mouseleave', () => hideDropPreview());
+}
+
+function showDropPreview(col) {
+  if (gameOver) return;
+  if (gameMode === 'ai' && currentPlayer !== P1) return;
+  const row = getNextOpenRow(col);
+  if (row === -1) { dropIndicator.classList.remove('active'); return; }
+  const cells = boardEl.querySelectorAll('.cell');
+  const cell = cells[row * COLS + col];
+  const rect = cell.getBoundingClientRect();
+  const boardRect = boardEl.getBoundingClientRect();
+  dropIndicator.style.left = (rect.left - boardRect.left) + 'px';
+  const color = currentPlayer === P1
+    ? 'radial-gradient(circle at 35% 35%, #fbbf24, var(--p1))'
+    : 'radial-gradient(circle at 35% 35%, #fca5a5, var(--p2))';
+  dropIndicator.style.background = color;
+  dropIndicator.classList.add('active');
+}
+
+function hideDropPreview() {
+  dropIndicator.classList.remove('active');
+}
+
+function getNextOpenRow(col) {
+  for (let r = ROWS - 1; r >= 0; r--) {
+    if (board[r][col] === EMPTY) return r;
+  }
+  return -1;
+}
+
+function dropPiece(col, player) {
+  const row = getNextOpenRow(col);
+  if (row === -1) return false;
+  board[row][col] = player;
+  moveHistory.push({ row, col, player });
+  updateCellUI(row, col, player);
+  return true;
+}
+
+function updateCellUI(row, col, player) {
+  const cells = boardEl.querySelectorAll('.cell');
+  const cell = cells[row * COLS + col];
+  cell.classList.add(player === P1 ? 'p1' : 'p2');
+}
+
+function removePiece(col) {
+  for (let r = 0; r < ROWS; r++) {
+    if (board[r][col] !== EMPTY) {
+      board[r][col] = EMPTY;
+      const cells = boardEl.querySelectorAll('.cell');
+      const cell = cells[r * COLS + col];
+      cell.classList.remove('p1', 'p2', 'win');
+      moveHistory.pop();
+      return;
+    }
+  }
+}
+
+function onColumnClick(col) {
+  if (gameOver) return;
+  if (gameMode === 'ai' && currentPlayer !== P1) return;
+  if (getNextOpenRow(col) === -1) return;
+
+  // Analyze the position BEFORE making the move
+  let analysis = null;
+  if (analysisEnabled) {
+    analysis = analyzePosition(board, currentPlayer);
+  }
+
+  const movingPlayer = currentPlayer;
+  dropPiece(col, movingPlayer);
+
+  if (analysisEnabled && analysis) {
+    showAnalysis(analysis, col, movingPlayer);
+  }
+
+  if (checkWin(movingPlayer)) {
+    const winnerName = movingPlayer === P1 ? 'Player 1' : (gameMode === 'ai' ? 'AI' : 'Player 2');
+    endGame(`${winnerName} wins!`, movingPlayer);
+    return;
+  }
+  if (isDraw()) {
+    endGame('Draw — board is full.', null);
+    return;
+  }
+
+  currentPlayer = (currentPlayer === P1) ? P2 : P1;
+  updateStatus();
+
+  if (gameMode === 'ai' && currentPlayer === P2) {
+    requestAnimationFrame(() => setTimeout(aiMove, 50));
+  }
+}
+
+function aiMove() {
+  thinkingEl.style.display = 'flex';
+  const depth = parseInt(document.getElementById('depthSelect').value, 10);
+
+  setTimeout(() => {
+    const start = performance.now();
+    const col = solveBestMove(board, P2, depth);
+    const elapsed = (performance.now() - start).toFixed(0);
+
+    dropPiece(col, P2);
+    thinkingEl.style.display = 'none';
+
+    if (checkWin(P2)) {
+      endGame('AI wins! Better luck next time.', P2);
+      return;
+    }
+    if (isDraw()) {
+      endGame('Draw — board is full.', null);
+      return;
+    }
+
+    currentPlayer = P1;
+    updateStatus();
+  }, 10);
+}
+
+function updateStatus() {
+  if (gameOver) return;
+  if (gameMode === '2p') {
+    if (currentPlayer === P1) {
+      statusEl.innerHTML = '<span class="turn-p1">Player 1\'s turn</span> — Yellow to move.';
+    } else {
+      statusEl.innerHTML = '<span class="turn-p2">Player 2\'s turn</span> — Red to move.';
+    }
+  } else {
+    if (currentPlayer === P1) {
+      statusEl.innerHTML = '<span class="turn-p1">Your turn</span> — click a column to drop.';
+    } else {
+      statusEl.innerHTML = '<span class="turn-p2">AI is thinking…</span>';
+    }
+  }
+}
+
+function endGame(msg, winner) {
+  gameOver = true;
+  statusEl.textContent = msg;
+  if (winner) highlightWin(winner);
+  showVictory(winner, msg);
+}
+
+function highlightWin(player) {
+  const lines = getWinningLines(player);
+  if (!lines.length) return;
+  const cells = boardEl.querySelectorAll('.cell');
+  for (const [r, c] of lines[0]) {
+    cells[r * COLS + c].classList.add('win');
+  }
+}
+
+function isDraw() {
+  return board[0].every(c => c !== EMPTY);
+}
+
+/* ===================== WIN DETECTION ===================== */
+
+function checkWin(player) {
+  return getWinningLines(player).length > 0;
+}
+
+function getWinningLines(player) {
+  const lines = [];
+  const directions = [
+    [0, 1],   // horizontal
+    [1, 0],   // vertical
+    [1, 1],   // diagonal down
+    [1, -1],  // diagonal up
+  ];
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      if (board[r][c] !== player) continue;
+      for (const [dr, dc] of directions) {
+        const cells = [[r, c]];
+        for (let i = 1; i < 4; i++) {
+          const nr = r + dr * i, nc = c + dc * i;
+          if (nr < 0 || nr >= ROWS || nc < 0 || nc >= COLS || board[nr][nc] !== player) break;
+          cells.push([nr, nc]);
+        }
+        if (cells.length === 4) lines.push(cells);
+      }
+    }
+  }
+  return lines;
+}
+
+/* ===================== SOLVER ===================== */
+
+function getValidColumns(b) {
+  const cols = [];
+  for (let c = 0; c < COLS; c++) {
+    if (b[0][c] === EMPTY) cols.push(c);
+  }
+  return cols;
+}
+
+function isTerminal(b) {
+  return isWinFor(b, P1) || isWinFor(b, P2) || b[0].every(c => c !== EMPTY);
+}
+
+function isWinFor(b, player) {
+  const directions = [[0,1],[1,0],[1,1],[1,-1]];
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      if (b[r][c] !== player) continue;
+      for (const [dr, dc] of directions) {
+        let count = 1;
+        for (let i = 1; i < 4; i++) {
+          const nr = r + dr * i, nc = c + dc * i;
+          if (nr < 0 || nr >= ROWS || nc < 0 || nc >= COLS || b[nr][nc] !== player) break;
+          count++;
+        }
+        if (count === 4) return true;
+      }
+    }
+  }
+  return false;
+}
+
+function evaluateWindow(window, player) {
+  const opponent = player === P1 ? P2 : P1;
+  const countPlayer = window.filter(x => x === player).length;
+  const countOpponent = window.filter(x => x === opponent).length;
+  const countEmpty = window.filter(x => x === EMPTY).length;
+
+  if (countPlayer === 4) return 1000000;
+  if (countOpponent === 4) return -1000000;
+
+  let score = 0;
+  if (countPlayer === 3 && countEmpty === 1) score += 100;
+  if (countPlayer === 2 && countEmpty === 2) score += 10;
+  if (countOpponent === 3 && countEmpty === 1) score -= 80;
+  if (countOpponent === 2 && countEmpty === 2) score -= 5;
+  return score;
+}
+
+function evaluateBoard(b, player) {
+  let score = 0;
+  const centerCol = Math.floor(COLS / 2);
+  for (let r = 0; r < ROWS; r++) {
+    if (b[r][centerCol] === player) score += 6;
+    if (b[r][centerCol] === (player === P1 ? P2 : P1)) score -= 4;
+  }
+
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS - 3; c++) {
+      const window = [b[r][c], b[r][c+1], b[r][c+2], b[r][c+3]];
+      score += evaluateWindow(window, player);
+    }
+  }
+  for (let c = 0; c < COLS; c++) {
+    for (let r = 0; r < ROWS - 3; r++) {
+      const window = [b[r][c], b[r+1][c], b[r+2][c], b[r+3][c]];
+      score += evaluateWindow(window, player);
+    }
+  }
+  for (let r = 0; r < ROWS - 3; r++) {
+    for (let c = 0; c < COLS - 3; c++) {
+      const window = [b[r][c], b[r+1][c+1], b[r+2][c+2], b[r+3][c+3]];
+      score += evaluateWindow(window, player);
+    }
+  }
+  for (let r = 3; r < ROWS; r++) {
+    for (let c = 0; c < COLS - 3; c++) {
+      const window = [b[r][c], b[r-1][c+1], b[r-2][c+2], b[r-3][c+3]];
+      score += evaluateWindow(window, player);
+    }
+  }
+  return score;
+}
+
+function minimax(b, depth, alpha, beta, maximizingPlayer, player) {
+  const opponent = player === P1 ? P2 : P1;
+  const validCols = getValidColumns(b);
+
+  if (depth === 0 || isTerminal(b)) {
+    if (isWinFor(b, player)) return [null, 10000000];
+    if (isWinFor(b, opponent)) return [null, -10000000];
+    if (isTerminal(b)) return [null, 0];
+    return [null, evaluateBoard(b, player)];
+  }
+
+  validCols.sort((a, b) => Math.abs(a - 3) - Math.abs(b - 3));
+
+  if (maximizingPlayer) {
+    let value = -Infinity;
+    let bestCol = validCols[0];
+    for (const col of validCols) {
+      const row = getNextOpenRowInBoard(b, col);
+      if (row === -1) continue;
+      b[row][col] = player;
+      const [, newScore] = minimax(b, depth - 1, alpha, beta, false, player);
+      b[row][col] = EMPTY;
+      if (newScore > value) {
+        value = newScore;
+        bestCol = col;
+      }
+      alpha = Math.max(alpha, value);
+      if (alpha >= beta) break;
+    }
+    return [bestCol, value];
+  } else {
+    let value = Infinity;
+    let bestCol = validCols[0];
+    for (const col of validCols) {
+      const row = getNextOpenRowInBoard(b, col);
+      if (row === -1) continue;
+      b[row][col] = opponent;
+      const [, newScore] = minimax(b, depth - 1, alpha, beta, true, player);
+      b[row][col] = EMPTY;
+      if (newScore < value) {
+        value = newScore;
+        bestCol = col;
+      }
+      beta = Math.min(beta, value);
+      if (alpha >= beta) break;
+    }
+    return [bestCol, value];
+  }
+}
+
+function getNextOpenRowInBoard(b, col) {
+  for (let r = ROWS - 1; r >= 0; r--) {
+    if (b[r][col] === EMPTY) return r;
+  }
+  return -1;
+}
+
+function solveBestMove(b, player, depth) {
+  const validCols = getValidColumns(b);
+  for (const col of validCols) {
+    const row = getNextOpenRowInBoard(b, col);
+    if (row === -1) continue;
+    b[row][col] = player;
+    const win = isWinFor(b, player);
+    b[row][col] = EMPTY;
+    if (win) return col;
+  }
+  const opponent = player === P1 ? P2 : P1;
+  for (const col of validCols) {
+    const row = getNextOpenRowInBoard(b, col);
+    if (row === -1) continue;
+    b[row][col] = opponent;
+    const win = isWinFor(b, opponent);
+    b[row][col] = EMPTY;
+    if (win) return col;
+  }
+
+  const [bestCol] = minimax(b, depth, -Infinity, Infinity, true, player);
+  return bestCol !== null ? bestCol : validCols[Math.floor(validCols.length / 2)];
+}
+
+/* ===================== ANALYSIS ===================== */
+
+function analyzePosition(b, player) {
+  const validCols = getValidColumns(b);
+  const depth = parseInt(document.getElementById('depthSelect').value, 10);
+  const results = [];
+
+  for (const col of validCols) {
+    const row = getNextOpenRowInBoard(b, col);
+    if (row === -1) continue;
+    b[row][col] = player;
+
+    if (isWinFor(b, player)) {
+      b[row][col] = EMPTY;
+      results.push({ col, score: 1000000, label: 'Win!' });
+      continue;
+    }
+
+    const [, score] = minimax(b, depth - 1, -Infinity, Infinity, false, player);
+    b[row][col] = EMPTY;
+    results.push({ col, score, label: formatScore(score) });
+  }
+
+  results.sort((a, b) => b.score - a.score);
+  return results;
+}
+
+function formatScore(s) {
+  if (s > 900000) return 'Win';
+  if (s < -900000) return 'Lose';
+  if (s > 50) return 'Strong';
+  if (s > 0) return 'Good';
+  if (s > -50) return 'Even';
+  if (s > -200) return 'Weak';
+  return 'Bad';
+}
+
+function showAnalysis(results, yourCol, player) {
+  lastAnalysis = { results, yourCol, player };
+  const yourRank = results.findIndex(r => r.col === yourCol) + 1;
+  const best = results[0];
+  const yours = results.find(r => r.col === yourCol);
+  const total = results.length;
+
+  const playerLabel = player === P1 ? 'Player 1' : (gameMode === 'ai' ? 'You' : 'Player 2');
+
+  let rankClass = 'rank-best';
+  let rankText = 'Best move!';
+  if (yourRank === 2) { rankClass = 'rank-good'; rankText = 'Excellent move'; }
+  else if (yourRank === 3) { rankClass = 'rank-ok'; rankText = 'Good move'; }
+  else if (yourRank <= total * 0.5) { rankClass = 'rank-ok'; rankText = 'Decent move'; }
+  else { rankClass = 'rank-bad'; rankText = 'Suboptimal move'; }
+
+  if (yourRank === 1) {
+    analysisTextEl.innerHTML = `<span class="${rankClass}">🎯 ${rankText}</span> — ${playerLabel}'s move (col ${yourCol + 1}) is the best choice here.`;
+  } else {
+    analysisTextEl.innerHTML =
+      `<span class="${rankClass}">⚠️ ${rankText}</span> — ${playerLabel}'s move (col ${yourCol + 1}) is ranked ` +
+      `<strong>#${yourRank}</strong> of ${total}. ` +
+      `Best was col <strong>${best.col + 1}</strong> ` +
+      `(score ${best.score > 900000 ? 'Win' : best.score.toFixed(1)} vs ${yours.score > 900000 ? 'Win' : yours.score.toFixed(1)}).`;
+  }
+
+  moveListEl.innerHTML = '';
+  const maxScore = Math.max(...results.map(r => Math.abs(r.score)), 1);
+  for (let i = 0; i < results.length; i++) {
+    const r = results[i];
+    const row = document.createElement('div');
+    row.className = 'move-row';
+    if (r.col === best.col) row.classList.add('best');
+    if (r.col === yourCol) row.classList.add('yours');
+
+    const barWidth = Math.min(100, Math.abs(r.score) / maxScore * 100);
+    const barColor = r.score > 0 ? 'var(--win)' : (r.score < 0 ? 'var(--bad)' : 'var(--muted)');
+
+    row.innerHTML = `
+      <div style="flex:1">
+        <div style="display:flex;justify-content:space-between">
+          <span class="col-label">Col ${r.col + 1}</span>
+          <span class="score">${r.score > 900000 ? 'Win' : r.score < -900000 ? 'Lose' : r.score.toFixed(1)}</span>
+        </div>
+        <div class="bar" style="width:${barWidth}%;background:${barColor}"></div>
+      </div>
+    `;
+    moveListEl.appendChild(row);
+  }
+}
+
+/* ===================== VICTORY ===================== */
+
+function showVictory(winner, msg) {
+  const winnerName = winner === P1 ? 'Player 1' : (gameMode === 'ai' ? 'AI' : 'Player 2');
+  const color = winner === P1 ? '#f59e0b' : '#ef4444';
+
+  if (winner) {
+    victoryTitle.textContent = `${winnerName} Wins!`;
+    victoryTitle.style.color = color;
+    victorySub.textContent = msg.replace('!', '') + '!';
+    victoryOverlay.querySelector('.victory-box').style.borderColor = color;
+    victoryOverlay.querySelector('.victory-box').style.boxShadow = `0 0 60px ${color}44`;
+
+    victoryVideo.currentTime = 0;
+    victoryVideo.play().catch(() => {});
+    victoryOverlay.classList.add('active');
+    spawnConfetti();
+  }
+}
+
+function closeVictory() {
+  victoryOverlay.classList.remove('active');
+  victoryVideo.pause();
+}
+
+function spawnConfetti() {
+  const colors = ['#22c55e', '#f59e0b', '#ef4444', '#38bdf8', '#a855f7', '#ec4899'];
+  for (let i = 0; i < 60; i++) {
+    const el = document.createElement('div');
+    el.className = 'confetti';
+    el.style.left = Math.random() * 100 + 'vw';
+    el.style.background = colors[Math.floor(Math.random() * colors.length)];
+    el.style.width = (6 + Math.random() * 8) + 'px';
+    el.style.height = el.style.width;
+    el.style.borderRadius = Math.random() > 0.5 ? '50%' : '2px';
+    el.style.animationDuration = (1.5 + Math.random() * 2) + 's';
+    el.style.animationDelay = (Math.random() * 0.5) + 's';
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 4000);
+  }
+}
+
+/* ===================== GAME CONTROL ===================== */
+
+function onModeChange() {
+  gameMode = document.getElementById('modeSelect').value;
+  const depthLabel = document.getElementById('depthLabel');
+  const firstLabel = document.getElementById('firstLabel');
+  const firstSelect = document.getElementById('firstSelect');
+
+  if (gameMode === '2p') {
+    depthLabel.style.display = 'none';
+    firstLabel.querySelector('select').innerHTML = `
+      <option value="p1" selected>Player 1 (Yellow)</option>
+      <option value="p2">Player 2 (Red)</option>
+    `;
+  } else {
+    depthLabel.style.display = '';
+    firstLabel.querySelector('select').innerHTML = `
+      <option value="p1" selected>You (Yellow)</option>
+      <option value="p2">AI (Red)</option>
+    `;
+  }
+  newGame();
+}
+
+function newGame() {
+  initBoard();
+  createBoardUI();
+  gameOver = false;
+  moveHistory = [];
+  lastAnalysis = null;
+  analysisTextEl.textContent = 'Make a move to see analysis.';
+  moveListEl.innerHTML = '';
+  closeVictory();
+
+  gameMode = document.getElementById('modeSelect').value;
+  const first = document.getElementById('firstSelect').value;
+  currentPlayer = first === 'p1' ? P1 : P2;
+
+  if (gameMode === 'ai' && currentPlayer === P2) {
+    updateStatus();
+    setTimeout(aiMove, 100);
+  } else {
+    updateStatus();
+  }
+}
+
+function undoMove() {
+  if (moveHistory.length === 0 || gameOver) return;
+
+  if (gameMode === 'ai') {
+    if (moveHistory.length < 2) return;
+    // Undo AI move
+    const aiMove_ = moveHistory.pop();
+    board[aiMove_.row][aiMove_.col] = EMPTY;
+    const cells = boardEl.querySelectorAll('.cell');
+    cells[aiMove_.row * COLS + aiMove_.col].classList.remove('p1', 'p2', 'win');
+    // Undo human move
+    const humanMove_ = moveHistory.pop();
+    board[humanMove_.row][humanMove_.col] = EMPTY;
+    cells[humanMove_.row * COLS + humanMove_.col].classList.remove('p1', 'p2', 'win');
+    currentPlayer = P1;
+  } else {
+    // 2p: undo single move
+    const last = moveHistory.pop();
+    board[last.row][last.col] = EMPTY;
+    const cells = boardEl.querySelectorAll('.cell');
+    cells[last.row * COLS + last.col].classList.remove('p1', 'p2', 'win');
+    currentPlayer = last.player;
+  }
+
+  gameOver = false;
+  analysisTextEl.textContent = 'Make a move to see analysis.';
+  moveListEl.innerHTML = '';
+  updateStatus();
+}
+
+function toggleAnalysis() {
+  analysisEnabled = !analysisEnabled;
+  document.getElementById('analysisBtn').textContent = analysisEnabled ? 'Analysis: ON' : 'Analysis: OFF';
+}
+
+/* ===================== INIT ===================== */
+
+initBoard();
+createBoardUI();
+updateStatus();
+</script>
+</body>
+</html>

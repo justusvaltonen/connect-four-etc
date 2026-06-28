@@ -1,0 +1,28 @@
+
+Additions:
+-Sami owning puolarmaari putting area video as animation for P2 winning
+-Tits and ass for winning in highest level ai
+-Color picker for buttons
+-There is no reason for a raffle not to exist to get tits, ass, kekkonen, or some other dick
+
+Rules:
+-On your turn, you may remove your own bottom piece instead of dropping
+-Special pieces (anvil, bomb, wall) with unique effects
+-15×15 board, need 5 in a row, so gomoku
+-Board wraps left→right and top→bottom, antilooppisääntö
+-Pieces float upward instead of falling down
+-Classic 3D, 64 positions
+-More space
+-Relationship between 4D and 2D? If there is a formula, there may be smartness available...
+-Avoid hitting adjacent with n colors
+
+Converting:
+-At least working phone version for mac and android
+
+Testing:
+-Do all possible tests you can think of using Mistral Agent #8
+
+Laukaalle lähdössä:
+-Slot machine integration
+-Tribute to Garga
+

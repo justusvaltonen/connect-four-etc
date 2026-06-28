@@ -1,0 +1,46 @@
+{
+  "theme": {
+    "bg": "#0f172a",
+    "panel": "#1e293b",
+    "accent": "#38bdf8",
+    "accent2": "#818cf8",
+    "p1": "#f59e0b",
+    "p2": "#ef4444",
+    "text": "#e2e8f0",
+    "muted": "#94a3b8",
+    "win": "#22c55e",
+    "warn": "#f97316",
+    "bad": "#ef4444",
+    "board": "#1d4ed8",
+    "hole": "#0f172a"
+  },
+  "mobile": {
+    "boardMaxWidth": 500,
+    "cellSizeDesktop": 56,
+    "cellSizeTablet": 44,
+    "cellSizeMobile": 36,
+    "gapDesktop": 8,
+    "gapTablet": 6,
+    "gapMobile": 4,
+    "paddingDesktop": 12,
+    "paddingTablet": 10,
+    "paddingMobile": 8
+  },
+  "solver": {
+    "defaultDepth": 7,
+    "maxDepth": 11,
+    "analysisEnabledByDefault": true
+  },
+  "video": {
+    "victoryVideoPath": "Mediafiles/jude-grok-lesotus-2.mp4",
+    "autoplay": true,
+    "loop": true,
+    "muted": true
+  },
+  "ui": {
+    "showConfetti": true,
+    "confettiCount": 60,
+    "showDropPreview": true,
+    "enableUndo": true
+  }
+}
