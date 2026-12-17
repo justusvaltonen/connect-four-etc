@@ -7,3 +7,9 @@ Download either HTML file and open it in a browser. No installation needed.
 
 - [Tilt Four (2D)](NeljanSuorat/tilt-four.html) — play against Gold and tilt in four directions.
 - [Score Four — Hinged Tilt (3D)](NeljanSuorat/score-four-tilt.html) — raise or lower the rear edge while the two front corners stay pinned. Uncheck **Hinged tilt mode** for classic play.
+
+
+## Analyze moves
+
+- [Connect Four Solver](NeljanSuorat/connect-four-solver.html): analyze moves on a standard Connect Four board.
+- [Score Four Solver](NeljanSuorat/score-four-solver.html): analyze moves on a 4×4×4 board.
