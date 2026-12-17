@@ -17,3 +17,8 @@ Download either HTML file and open it in a browser. No installation needed.
 ### Save a page to play locally
 
 Open one of the linked HTML files on GitHub and click **Download raw file**. Then open the saved `.html` file in your browser. The GitHub file preview shows the source code rather than running the game.
+
+## Quick controls
+
+- **Tilt Four:** Click a lane or press **1–7** to drop a piece. Use the **Downhill** buttons to choose which way the board tilts.
+- **Score Four:** Click a column to drop a piece. In **Hinged tilt mode**, use **Lower rear**, **Level**, or **Raise rear** to change the board angle.
