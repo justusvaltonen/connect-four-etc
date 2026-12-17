@@ -1,0 +1,1126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Score Four — Hinged Tilt</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --accent: #38bdf8;
+    --accent2: #818cf8;
+    --p1: #f59e0b;
+    --p2: #ef4444;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --win: #22c55e;
+    --warn: #f97316;
+    --bad: #ef4444;
+    --board: #1d4ed8;
+    --hole: #0f172a;
+    --cell-size: 48px;
+    --gap: 6px;
+    --pad: 10px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 20px 16px;
+    overflow-x: hidden;
+  }
+  h1 { margin: 0 0 6px; font-size: 1.5rem; letter-spacing: -0.5px; }
+  .subtitle { color: var(--muted); font-size: 0.85rem; margin-bottom: 14px; text-align: center; max-width: 600px; }
+  .top-bar {
+    display: flex; gap: 10px; flex-wrap: wrap;
+    justify-content: center; align-items: center;
+    margin-bottom: 14px; width: 100%; max-width: 720px;
+  }
+  .top-bar label { color: var(--muted); font-size: 0.82rem; }
+  select, button {
+    background: var(--panel); color: var(--text);
+    border: 1px solid #334155; border-radius: 8px;
+    padding: 7px 12px; font-size: 0.85rem;
+    cursor: pointer; transition: all 0.15s;
+  }
+  button:hover { border-color: var(--accent); background: #23324a; }
+  button.primary {
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border: none; color: #fff; font-weight: 600;
+  }
+  button.primary:hover { filter: brightness(1.1); }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .layout {
+    display: flex; gap: 20px; flex-wrap: wrap;
+    justify-content: center; width: 100%; max-width: 1000px;
+  }
+  .board-area {
+    display: flex; flex-direction: column; align-items: center;
+  }
+  .layers-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 14px;
+  }
+  .layer {
+    background: linear-gradient(180deg, #1e3a8a, var(--board));
+    padding: var(--pad);
+    border-radius: 14px;
+    box-shadow: 0 8px 30px rgba(0,0,0,0.35);
+    position: relative;
+    transition: box-shadow 0.3s;
+  }
+  .layer.active-flash {
+    box-shadow: 0 0 20px var(--accent), 0 8px 30px rgba(0,0,0,0.35);
+  }
+  .layer-label {
+    text-align: center;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: #93c5fd;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    margin-bottom: 8px;
+  }
+  .layer-board {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: var(--gap);
+  }
+  .cell {
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: var(--hole);
+    box-shadow: inset 0 2px 5px rgba(0,0,0,0.5);
+    cursor: pointer;
+    transition: transform 0.12s, box-shadow 0.12s, opacity 0.2s;
+    position: relative;
+    min-width: 0;
+  }
+  .cell:hover { transform: scale(1.08); }
+  .cell:active { transform: scale(0.95); }
+  .cell.p1 { background: radial-gradient(circle at 35% 35%, #fbbf24, var(--p1)); }
+  .cell.p2 { background: radial-gradient(circle at 35% 35%, #fca5a5, var(--p2)); }
+  .cell.win { box-shadow: 0 0 0 3px var(--win), inset 0 2px 5px rgba(0,0,0,0.5); animation: pulse 1s infinite; }
+  .cell.drop-target {
+    box-shadow: inset 0 2px 5px rgba(0,0,0,0.5), 0 0 0 2px rgba(255,255,255,0.25);
+  }
+  .cell.drop-target:hover {
+    box-shadow: inset 0 2px 5px rgba(0,0,0,0.5), 0 0 0 3px var(--accent);
+  }
+  .cell.full { opacity: 0.35; cursor: default; }
+  .cell.full:hover { transform: none; }
+  @keyframes pulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.08); }
+  }
+  .drop-ghost {
+    position: absolute;
+    border-radius: 50%;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.15s, left 0.15s, top 0.15s;
+    z-index: 5;
+    box-shadow: 0 0 10px rgba(255,255,255,0.3);
+  }
+  .drop-ghost.active { opacity: 0.55; }
+
+  .legend-bar {
+    display: flex; gap: 16px; justify-content: center;
+    margin-top: 10px; font-size: 0.8rem; color: var(--muted);
+  }
+  .legend-bar span { display: flex; align-items: center; gap: 5px; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+
+  .side-panel {
+    min-width: 260px; max-width: 320px; flex: 1;
+  }
+  .panel-box {
+    background: var(--panel); border-radius: 12px;
+    padding: 14px; margin-bottom: 12px; border: 1px solid #334155;
+  }
+  .panel-box h3 {
+    margin: 0 0 8px; font-size: 0.9rem;
+    color: var(--accent); text-transform: uppercase; letter-spacing: 0.5px;
+  }
+  .status { font-size: 1rem; font-weight: 600; }
+  .status .turn-p1 { color: var(--p1); }
+  .status .turn-p2 { color: var(--p2); }
+  .analysis { font-size: 0.88rem; line-height: 1.5; }
+  .analysis .rank-best { color: var(--win); font-weight: 700; }
+  .analysis .rank-good { color: #a3e635; }
+  .analysis .rank-ok { color: var(--warn); }
+  .analysis .rank-bad { color: var(--bad); font-weight: 700; }
+  .move-list {
+    display: flex; flex-direction: column; gap: 4px;
+    max-height: 200px; overflow-y: auto; padding-right: 4px;
+  }
+  .move-list::-webkit-scrollbar { width: 6px; }
+  .move-list::-webkit-scrollbar-thumb { background: #475569; border-radius: 3px; }
+  .move-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 5px 8px; border-radius: 6px; background: #0f172a; font-size: 0.8rem;
+  }
+  .move-row.best { outline: 1px solid var(--win); }
+  .move-row.yours { outline: 1px solid var(--accent); }
+  .move-row .col-label { font-weight: 600; width: 70px; }
+  .move-row .score { font-family: ui-monospace, monospace; color: var(--muted); }
+  .bar { height: 5px; border-radius: 3px; background: var(--accent); margin-top: 3px; transition: width 0.3s; }
+  .thinking {
+    display: flex; align-items: center; gap: 8px;
+    color: var(--muted); font-size: 0.82rem; margin-top: 6px;
+  }
+  .spinner {
+    width: 14px; height: 14px;
+    border: 2px solid var(--accent); border-top-color: transparent;
+    border-radius: 50%; animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .legend { display: flex; gap: 10px; flex-wrap: wrap; font-size: 0.75rem; color: var(--muted); margin-top: 5px; }
+  .legend span { display: flex; align-items: center; gap: 4px; }
+
+  /* Victory Modal */
+  .victory-overlay {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.88);
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    z-index: 1000; opacity: 0; pointer-events: none;
+    transition: opacity 0.4s ease;
+  }
+  .victory-overlay.active { opacity: 1; pointer-events: auto; }
+  .victory-box {
+    background: var(--panel); border-radius: 20px; padding: 22px;
+    max-width: 500px; width: 90%; text-align: center;
+    border: 2px solid var(--win);
+    box-shadow: 0 0 60px rgba(34,197,94,0.3);
+    transform: scale(0.9); transition: transform 0.4s ease;
+  }
+  .victory-overlay.active .victory-box { transform: scale(1); }
+  .victory-title { font-size: 1.6rem; font-weight: 800; color: var(--win); margin-bottom: 10px; text-shadow: 0 0 20px rgba(34,197,94,0.4); }
+  .victory-sub { color: var(--muted); font-size: 0.95rem; margin-bottom: 14px; }
+  .victory-video { width: 100%; max-height: 280px; border-radius: 12px; background: #000; object-fit: contain; }
+  .victory-close { margin-top: 14px; padding: 9px 26px; font-size: 0.95rem; border-radius: 10px; border: none; background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; font-weight: 600; cursor: pointer; }
+  .victory-close:hover { filter: brightness(1.15); }
+  .confetti {
+    position: fixed; width: 8px; height: 8px;
+    background: var(--win); border-radius: 50%; pointer-events: none;
+    z-index: 1001; animation: confetti-fall 2.5s ease-out forwards;
+  }
+  @keyframes confetti-fall {
+    0% { transform: translateY(-20px) rotate(0deg); opacity: 1; }
+    100% { transform: translateY(100vh) rotate(720deg); opacity: 0; }
+  }
+
+  @media (max-width: 700px) {
+    :root { --cell-size: 38px; --gap: 5px; --pad: 8px; }
+    h1 { font-size: 1.2rem; }
+    .subtitle { font-size: 0.78rem; }
+    .layers-grid { gap: 10px; }
+    .top-bar { gap: 6px; }
+    select, button { padding: 5px 9px; font-size: 0.78rem; }
+    .side-panel { min-width: unset; width: 100%; max-width: min(500px, calc(100vw - 32px)); }
+    .layout { gap: 14px; }
+    body { padding: 14px 10px; }
+  }
+  @media (max-width: 420px) {
+    :root { --cell-size: 32px; --gap: 4px; --pad: 6px; }
+    .layers-grid { grid-template-columns: 1fr; }
+    h1 { font-size: 1.05rem; }
+    .subtitle { font-size: 0.72rem; }
+    .panel-box { padding: 10px; }
+    .victory-box { padding: 14px; }
+    .victory-title { font-size: 1.1rem; }
+    .layer-label { font-size: 0.68rem; }
+  }
+  @media (max-width: 340px) {
+    :root { --cell-size: 28px; --gap: 3px; --pad: 5px; }
+  }
+
+  [hidden] { display: none !important; }
+  #tiltTools { text-align:center; width:100%; margin-bottom:16px; }
+  #tiltTools button { min-height:44px; margin:3px; }
+  #tiltTools button[aria-pressed=true] { border-color:var(--accent); background:#253f66; }
+  .hinge-view { position:relative; perspective:360px; width:144px; height:84px; margin:0 auto 4px; padding-top:9px; }
+  #hingeDeck { position:relative; height:48px; margin:0 12px; border:2px solid #93c5fd; border-radius:6px; background:#274691; transform:rotateX(var(--pitch,-35deg)); transform-origin:50% calc(100% - 6.5px); transition:transform .32s ease; }
+  #hingeDeck::after { content:''; position:absolute; bottom:1px; left:4px; right:4px; height:5px; background:#94a3b8; }
+  .corner { position:absolute; z-index:1; width:9px; height:9px; background:#38bdf8; border-radius:50%; top:1px; }
+  .corner:nth-child(even) { right:0; } .corner:nth-child(odd) { left:0; }
+  .corner.pin { top:46px; left:14px; right:auto; background:#e2e8f0; border-radius:2px; } .corner.pin:last-child { left:auto; right:14px; }
+  .tilt-edge { outline:1px dashed #67e8f9; outline-offset:-2px; }
+  button.cell { border:0; padding:0; width:100%; color:inherit; }
+  button.cell:focus-visible { outline:3px solid white; z-index:1; }
+  @media(max-width:440px) { :root { --pad:6px; --gap:4px; } .layers-grid {gap:8px} html,body {padding:10px 6px} }
+  @media(prefers-reduced-motion:reduce) { #hingeDeck { transition:none; } .cell.win { animation:none; } }
+</style>
+</head>
+<body>
+
+<h1>Score Four (4×4×4)</h1>
+<div class="subtitle">3D Connect Four — drop into 16 columns across 4 layers. Connect 4 in any direction to win.</div>
+
+<div class="top-bar">
+  <label>Mode:
+    <select id="modeSelect" onchange="onModeChange()">
+      <option value="ai" selected>vs AI</option>
+      <option value="2p">2 Players</option>
+    </select>
+  </label>
+  <label id="depthLabel">AI Depth:
+    <select id="depthSelect">
+      <option value="5">5 — Fast</option>
+      <option value="7" selected>7 — Strong</option>
+      <option value="9">9 — Beast</option>
+      <option value="11">11 — Deep</option>
+    </select>
+  </label>
+  <label id="firstLabel">First:
+    <select id="firstSelect">
+      <option value="p1" selected>You (Yellow)</option>
+      <option value="p2">AI (Red)</option>
+    </select>
+  </label>
+  <label><input id="tiltMode" type="checkbox" checked onchange="newGame()"> Hinged tilt mode</label>
+  <button class="primary" onclick="newGame()">New Game</button>
+  <button onclick="undoMove()">Undo</button>
+  <button onclick="toggleAnalysis()" id="analysisBtn">Analysis: ON</button>
+</div>
+
+<section id="tiltTools" aria-label="Hinge controls">
+  <div class="hinge-view" aria-hidden="true"><div id="hingeDeck"><i class="corner"></i><i class="corner"></i></div><i class="corner pin"></i><i class="corner pin"></i></div>
+  <button data-tilt="1">Lower rear</button><button data-tilt="0">Level</button><button data-tilt="-1">Raise rear</button>
+  <div id="tiltReadout"></div>
+  <small>Front corners stay pinned. Drop or tilt once per turn. Both colors connecting together is a draw.</small>
+</section>
+<div class="layout">
+  <div class="board-area">
+    <div class="layers-grid" id="layersGrid"></div>
+    <div class="legend-bar">
+      <span><span class="dot" style="background:var(--p1)"></span> Player 1</span>
+      <span><span class="dot" style="background:var(--p2)"></span> Player 2 / AI</span>
+      <span><span class="dot" style="background:var(--hole);border:1px solid #475569"></span> Empty</span>
+      <span><span class="dot" style="background:var(--hole);box-shadow:0 0 0 2px var(--accent)"></span> Drop target</span>
+    </div>
+  </div>
+
+  <div class="side-panel">
+    <div class="panel-box">
+      <h3>Game Status</h3>
+      <div class="status" id="status" role="status">Your turn — click a column to drop.</div>
+      <div class="thinking" id="thinking" style="display:none">
+        <div class="spinner"></div><span>AI is thinking…</span>
+      </div>
+    </div>
+
+    <div class="panel-box" id="analysisPanel">
+      <h3>Move Analysis</h3>
+      <div class="analysis" id="analysisText">Make a move to see analysis.</div>
+      <div class="move-list" id="moveList"></div>
+      <div class="legend">
+        <span><span class="dot" style="background:var(--win)"></span> Best</span>
+        <span><span class="dot" style="background:var(--accent)"></span> Your move</span>
+      </div>
+    </div>
+
+    <div class="panel-box">
+      <h3>How to play</h3>
+      <div style="font-size:0.82rem;color:var(--muted);line-height:1.5">
+        Choose a column on any layer to drop a ball. In tilt mode, unsupported balls fall first, then roll toward the low edge wherever there is space.
+        Fill a column from bottom to top. Win by connecting 4 in any direction — horizontal, vertical, depth, or 3D diagonal.
+        The AI uses <strong>minimax</strong> to search ahead. In 2P mode, analysis evaluates the current player's move.
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="victory-overlay" id="victoryOverlay">
+  <div class="victory-box">
+    <div class="victory-title" id="victoryTitle">Victory!</div>
+    <div class="victory-sub" id="victorySub">Someone mastered the 3rd dimension!</div>
+    <button class="victory-close" onclick="closeVictory()">Keep Playing</button>
+  </div>
+</div>
+
+<script>
+/* ===================== SCORE FOUR (4×4×4) ===================== */
+
+const LAYERS = 4;
+const ROWS = 4;
+const COLS = 4;
+const P1 = 1;
+const P2 = 2;
+const EMPTY = 0;
+
+const DIRECTIONS = [
+  [1,0,0], [0,1,0], [0,0,1],           // axis-aligned
+  [1,1,0], [1,-1,0], [1,0,1], [1,0,-1], [0,1,1], [0,1,-1], // face diagonals
+  [1,1,1], [1,1,-1], [1,-1,1], [1,-1,-1] // space diagonals
+];
+
+let board = [];
+let currentPlayer = P1;
+let gameOver = false;
+let analysisEnabled = true;
+let moveHistory = [];
+let lastAnalysis = null;
+let gameMode = 'ai';
+let activeCells = new Set(); // Set of "x,y" strings for valid drop columns
+
+const layersGrid = document.getElementById('layersGrid');
+const statusEl = document.getElementById('status');
+const thinkingEl = document.getElementById('thinking');
+const analysisTextEl = document.getElementById('analysisText');
+const moveListEl = document.getElementById('moveList');
+const victoryOverlay = document.getElementById('victoryOverlay');
+const victoryTitle = document.getElementById('victoryTitle');
+const victorySub = document.getElementById('victorySub');
+
+function initBoard() {
+  board = Array.from({ length: LAYERS }, () =>
+    Array.from({ length: ROWS }, () => Array(COLS).fill(EMPTY))
+  );
+}
+
+function createBoardUI() {
+  layersGrid.innerHTML = '';
+  for (let z = LAYERS - 1; z >= 0; z--) {
+    const layer = document.createElement('div');
+    layer.className = 'layer';
+    layer.dataset.z = z;
+    const label = document.createElement('div');
+    label.className = 'layer-label';
+    const zName = z === 0 ? 'Bottom' : (z === LAYERS - 1 ? 'Top' : `Level ${z + 1}`);
+    label.textContent = `Level ${z + 1} (${zName})`;
+    const grid = document.createElement('div');
+    grid.className = 'layer-board';
+    for (let y = 0; y < ROWS; y++) {
+      for (let x = 0; x < COLS; x++) {
+        const cell = document.createElement('button');
+        cell.type = 'button';
+        cell.className = 'cell';
+        cell.dataset.x = x;
+        cell.dataset.y = y;
+        cell.dataset.z = z;
+        cell.addEventListener('click', () => onCellClick(x, y));
+        cell.addEventListener('mouseenter', () => showDropGhost(x, y));
+        cell.addEventListener('mouseleave', () => hideDropGhost());
+        grid.appendChild(cell);
+      }
+    }
+    layer.appendChild(label);
+    layer.appendChild(grid);
+    layersGrid.appendChild(layer);
+  }
+  updateAllCells();
+}
+
+function getCellEl(z, y, x) {
+  const layers = layersGrid.querySelectorAll('.layer');
+  const layer = layers[LAYERS - 1 - z];
+  if (!layer) return null;
+  const cells = layer.querySelectorAll('.cell');
+  return cells[y * COLS + x];
+}
+
+function updateAllCells() {
+  activeCells.clear();
+  for (let z = 0; z < LAYERS; z++) {
+    for (let y = 0; y < ROWS; y++) {
+      for (let x = 0; x < COLS; x++) {
+        const cell = getCellEl(z, y, x);
+        if (!cell) continue;
+        cell.className = 'cell';
+        const val = board[z][y][x];
+        cell.setAttribute('aria-label', `Level ${z+1}, row ${y+1}, column ${x+1}: ${val===P1?'yellow':val===P2?'red':'empty'}`);
+        cell.tabIndex = z === getNextOpenZ(x,y) ? 0 : -1;
+        if (tiltMode && slope && y === (slope < 0 ? 0 : ROWS-1)) cell.classList.add('tilt-edge');
+        if (val === P1) cell.classList.add('p1');
+        else if (val === P2) cell.classList.add('p2');
+        else {
+          const topZ = getNextOpenZ(x, y);
+          if (topZ === -1) cell.classList.add('full');
+          else if (z === topZ) {
+            cell.classList.add('drop-target');
+            activeCells.add(`${x},${y}`);
+          }
+        }
+      }
+    }
+  }
+}
+
+function showDropGhost(x, y) {
+  if (gameOver) return;
+  if (gameMode === 'ai' && currentPlayer !== P1) return;
+  const z = getNextOpenZ(x, y);
+  if (z === -1) return;
+  const target = getCellEl(z, y, x);
+  if (!target) return;
+  const color = currentPlayer === P1
+    ? 'radial-gradient(circle at 35% 35%, #fbbf24, var(--p1))'
+    : 'radial-gradient(circle at 35% 35%, #fca5a5, var(--p2))';
+  target.style.background = color;
+  target.style.opacity = '0.6';
+  target.dataset.ghost = '1';
+}
+
+function hideDropGhost() {
+  const ghosts = layersGrid.querySelectorAll('[data-ghost="1"]');
+  ghosts.forEach(g => {
+    g.style.background = '';
+    g.style.opacity = '';
+    delete g.dataset.ghost;
+  });
+}
+
+function getNextOpenZ(x, y) {
+  for (let z = 0; z < LAYERS; z++) {
+    if (board[z][y][x] === EMPTY) return z;
+  }
+  return -1;
+}
+
+function dropPiece(x, y, player) {
+  const z = getNextOpenZ(x, y);
+  if (z === -1) return false;
+  board[z][y][x] = player;
+  moveHistory.push({ x, y, z, player });
+  updateAllCells();
+  // Flash the layer
+  const layerEl = layersGrid.querySelectorAll('.layer')[LAYERS - 1 - z];
+  if (layerEl) {
+    layerEl.classList.add('active-flash');
+    setTimeout(() => layerEl.classList.remove('active-flash'), 300);
+  }
+  return true;
+}
+
+function onCellClick(x, y) {
+  if (tiltMode) return hingedMove({x,y});
+  if (gameOver) return;
+  if (gameMode === 'ai' && currentPlayer !== P1) return;
+  if (getNextOpenZ(x, y) === -1) return;
+
+  let analysis = null;
+  if (analysisEnabled) analysis = analyzePosition(board, currentPlayer);
+
+  const movingPlayer = currentPlayer;
+  dropPiece(x, y, movingPlayer);
+
+  if (analysisEnabled && analysis) showAnalysis(analysis, {x,y}, movingPlayer);
+
+  if (checkWin(movingPlayer)) {
+    const name = movingPlayer === P1 ? 'Player 1' : (gameMode === 'ai' ? 'AI' : 'Player 2');
+    endGame(`${name} wins!`, movingPlayer);
+    return;
+  }
+  if (isDraw()) { endGame('Draw — cube is full.', null); return; }
+
+  currentPlayer = (currentPlayer === P1) ? P2 : P1;
+  updateStatus();
+  if (gameMode === 'ai' && currentPlayer === P2) {
+    aiTimer = setTimeout(aiMove, 50);
+  }
+}
+
+function aiMove() {
+  thinkingEl.style.display = 'flex';
+  const depth = parseInt(document.getElementById('depthSelect').value, 10);
+  aiTimer = setTimeout(() => {
+    const col = solveBestMove(board, P2, depth);
+    const x = col % COLS;
+    const y = Math.floor(col / COLS);
+    dropPiece(x, y, P2);
+    thinkingEl.style.display = 'none';
+    if (checkWin(P2)) { endGame('AI wins! Better luck next time.', P2); return; }
+    if (isDraw()) { endGame('Draw — cube is full.', null); return; }
+    currentPlayer = P1;
+    updateStatus();
+  }, 10);
+}
+
+function updateStatus() {
+  if (tiltMode) {
+    renderHinge();
+    if (!gameOver) statusEl.textContent = gameMode === 'ai'
+      ? currentPlayer === P1 ? 'Your turn (Yellow) — drop or tilt.' : 'AI is thinking…'
+      : `Player ${currentPlayer} — drop or tilt.`;
+    return;
+  }
+  if (gameOver) return;
+  if (gameMode === '2p') {
+    statusEl.innerHTML = currentPlayer === P1
+      ? '<span class="turn-p1">Player 1\'s turn</span>'
+      : '<span class="turn-p2">Player 2\'s turn</span>';
+  } else {
+    statusEl.innerHTML = currentPlayer === P1
+      ? '<span class="turn-p1">Your turn</span> — click a column to drop.'
+      : '<span class="turn-p2">AI is thinking…</span>';
+  }
+}
+
+function endGame(msg, winner) {
+  gameOver = true;
+  statusEl.textContent = msg;
+  if (winner) highlightWin(winner);
+  showVictory(winner, msg);
+}
+
+function highlightWin(player) {
+  const line = getWinningLine(player);
+  if (!line) return;
+  for (const [z, y, x] of line) {
+    const cell = getCellEl(z, y, x);
+    if (cell) cell.classList.add('win');
+  }
+}
+
+function isDraw() {
+  for (let z = 0; z < LAYERS; z++)
+    for (let y = 0; y < ROWS; y++)
+      for (let x = 0; x < COLS; x++)
+        if (board[z][y][x] === EMPTY) return false;
+  return true;
+}
+
+/* ===================== WIN DETECTION ===================== */
+
+function checkWin(player) {
+  return getWinningLine(player) !== null;
+}
+
+function getWinningLine(player) {
+  for (let z = 0; z < LAYERS; z++) {
+    for (let y = 0; y < ROWS; y++) {
+      for (let x = 0; x < COLS; x++) {
+        if (board[z][y][x] !== player) continue;
+        for (const [dz, dy, dx] of DIRECTIONS) {
+          const cells = [[z, y, x]];
+          for (let i = 1; i < 4; i++) {
+            const nz = z + dz * i, ny = y + dy * i, nx = x + dx * i;
+            if (!inBounds(nz, ny, nx) || board[nz][ny][nx] !== player) break;
+            cells.push([nz, ny, nx]);
+          }
+          if (cells.length === 4) return cells;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function inBounds(z, y, x) {
+  return z >= 0 && z < LAYERS && y >= 0 && y < ROWS && x >= 0 && x < COLS;
+}
+
+function isWinFor(b, player) {
+  for (let z = 0; z < LAYERS; z++) {
+    for (let y = 0; y < ROWS; y++) {
+      for (let x = 0; x < COLS; x++) {
+        if (b[z][y][x] !== player) continue;
+        for (const [dz, dy, dx] of DIRECTIONS) {
+          let count = 1;
+          for (let i = 1; i < 4; i++) {
+            const nz = z + dz * i, ny = y + dy * i, nx = x + dx * i;
+            if (!inBounds(nz, ny, nx) || b[nz][ny][nx] !== player) break;
+            count++;
+          }
+          if (count === 4) return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+/* ===================== SOLVER ===================== */
+
+function getValidMoves(b) {
+  const moves = [];
+  for (let y = 0; y < ROWS; y++) {
+    for (let x = 0; x < COLS; x++) {
+      for (let z = 0; z < LAYERS; z++) {
+        if (b[z][y][x] === EMPTY) { moves.push({x, y, z}); break; }
+      }
+    }
+  }
+  return moves;
+}
+
+function isTerminal(b) {
+  return isWinFor(b, P1) || isWinFor(b, P2) || isBoardFull(b);
+}
+
+function isBoardFull(b) {
+  for (let z = 0; z < LAYERS; z++)
+    for (let y = 0; y < ROWS; y++)
+      for (let x = 0; x < COLS; x++)
+        if (b[z][y][x] === EMPTY) return false;
+  return true;
+}
+
+function evaluateWindow(window, player) {
+  const opponent = player === P1 ? P2 : P1;
+  const countPlayer = window.filter(v => v === player).length;
+  const countOpponent = window.filter(v => v === opponent).length;
+  const countEmpty = window.filter(v => v === EMPTY).length;
+  if (countPlayer === 4) return 1000000;
+  if (countOpponent === 4) return -1000000;
+  let score = 0;
+  if (countPlayer === 3 && countEmpty === 1) score += 100;
+  if (countPlayer === 2 && countEmpty === 2) score += 10;
+  if (countOpponent === 3 && countEmpty === 1) score -= 80;
+  if (countOpponent === 2 && countEmpty === 2) score -= 5;
+  return score;
+}
+
+function evaluateBoard(b, player) {
+  let score = 0;
+  // Center preference (both x and y, and middle layers)
+  for (let z = 0; z < LAYERS; z++) {
+    for (let y = 0; y < ROWS; y++) {
+      for (let x = 0; x < COLS; x++) {
+        const centerDist = Math.abs(x - 1.5) + Math.abs(y - 1.5) + Math.abs(z - 1.5);
+        const weight = (4 - centerDist) * 3;
+        if (b[z][y][x] === player) score += weight;
+        else if (b[z][y][x] !== EMPTY) score -= weight * 0.7;
+      }
+    }
+  }
+  // Line evaluations in all 13 directions
+  for (let z = 0; z < LAYERS; z++) {
+    for (let y = 0; y < ROWS; y++) {
+      for (let x = 0; x < COLS - 3; x++) {
+        score += evaluateWindow([b[z][y][x], b[z][y][x+1], b[z][y][x+2], b[z][y][x+3]], player);
+      }
+    }
+  }
+  for (let z = 0; z < LAYERS; z++) {
+    for (let x = 0; x < COLS; x++) {
+      for (let y = 0; y < ROWS - 3; y++) {
+        score += evaluateWindow([b[z][y][x], b[z][y+1][x], b[z][y+2][x], b[z][y+3][x]], player);
+      }
+    }
+  }
+  for (let y = 0; y < ROWS; y++) {
+    for (let x = 0; x < COLS; x++) {
+      for (let z = 0; z < LAYERS - 3; z++) {
+        score += evaluateWindow([b[z][y][x], b[z+1][y][x], b[z+2][y][x], b[z+3][y][x]], player);
+      }
+    }
+  }
+  // Face diagonals
+  for (let z = 0; z < LAYERS; z++) {
+    for (let y = 0; y < ROWS - 3; y++) {
+      for (let x = 0; x < COLS - 3; x++) {
+        score += evaluateWindow([b[z][y][x], b[z][y+1][x+1], b[z][y+2][x+2], b[z][y+3][x+3]], player);
+        score += evaluateWindow([b[z][y+3][x], b[z][y+2][x+1], b[z][y+1][x+2], b[z][y][x+3]], player);
+      }
+    }
+  }
+  for (let y = 0; y < ROWS; y++) {
+    for (let x = 0; x < COLS - 3; x++) {
+      for (let z = 0; z < LAYERS - 3; z++) {
+        score += evaluateWindow([b[z][y][x], b[z+1][y][x+1], b[z+2][y][x+2], b[z+3][y][x+3]], player);
+        score += evaluateWindow([b[z+3][y][x], b[z+2][y][x+1], b[z+1][y][x+2], b[z][y][x+3]], player);
+      }
+    }
+  }
+  for (let x = 0; x < COLS; x++) {
+    for (let y = 0; y < ROWS - 3; y++) {
+      for (let z = 0; z < LAYERS - 3; z++) {
+        score += evaluateWindow([b[z][y][x], b[z+1][y+1][x], b[z+2][y+2][x], b[z+3][y+3][x]], player);
+        score += evaluateWindow([b[z+3][y][x], b[z+2][y+1][x], b[z+1][y+2][x], b[z][y+3][x]], player);
+      }
+    }
+  }
+  // Space diagonals
+  for (let z = 0; z < LAYERS - 3; z++) {
+    for (let y = 0; y < ROWS - 3; y++) {
+      for (let x = 0; x < COLS - 3; x++) {
+        score += evaluateWindow([b[z][y][x], b[z+1][y+1][x+1], b[z+2][y+2][x+2], b[z+3][y+3][x+3]], player);
+        score += evaluateWindow([b[z+3][y][x], b[z+2][y+1][x+1], b[z+1][y+2][x+2], b[z][y+3][x+3]], player);
+        score += evaluateWindow([b[z][y+3][x], b[z+1][y+2][x+1], b[z+2][y+1][x+2], b[z+3][y][x+3]], player);
+        score += evaluateWindow([b[z+3][y+3][x], b[z+2][y+2][x+1], b[z+1][y+1][x+2], b[z][y][x+3]], player);
+      }
+    }
+  }
+  return score;
+}
+
+function minimax(b, depth, alpha, beta, maximizingPlayer, player) {
+  const opponent = player === P1 ? P2 : P1;
+  const validMoves = getValidMoves(b);
+  if (depth === 0 || isTerminal(b)) {
+    if (isWinFor(b, player)) return [null, 10000000];
+    if (isWinFor(b, opponent)) return [null, -10000000];
+    if (isTerminal(b)) return [null, 0];
+    return [null, evaluateBoard(b, player)];
+  }
+  // Order by center preference for better pruning
+  validMoves.sort((a, b) => {
+    const ca = Math.abs(a.x - 1.5) + Math.abs(a.y - 1.5);
+    const cb = Math.abs(b.x - 1.5) + Math.abs(b.y - 1.5);
+    return ca - cb;
+  });
+  if (maximizingPlayer) {
+    let value = -Infinity, bestMove = validMoves[0] || null;
+    for (const m of validMoves) {
+      b[m.z][m.y][m.x] = player;
+      const [, score] = minimax(b, depth - 1, alpha, beta, false, player);
+      b[m.z][m.y][m.x] = EMPTY;
+      if (score > value) { value = score; bestMove = m; }
+      alpha = Math.max(alpha, value);
+      if (alpha >= beta) break;
+    }
+    return [bestMove, value];
+  } else {
+    let value = Infinity, bestMove = validMoves[0] || null;
+    for (const m of validMoves) {
+      b[m.z][m.y][m.x] = opponent;
+      const [, score] = minimax(b, depth - 1, alpha, beta, true, player);
+      b[m.z][m.y][m.x] = EMPTY;
+      if (score < value) { value = score; bestMove = m; }
+      beta = Math.min(beta, value);
+      if (alpha >= beta) break;
+    }
+    return [bestMove, value];
+  }
+}
+
+function solveBestMove(b, player, depth) {
+  const validMoves = getValidMoves(b);
+  // Immediate win
+  for (const m of validMoves) {
+    b[m.z][m.y][m.x] = player;
+    const win = isWinFor(b, player);
+    b[m.z][m.y][m.x] = EMPTY;
+    if (win) return m;
+  }
+  // Immediate block
+  const opponent = player === P1 ? P2 : P1;
+  for (const m of validMoves) {
+    b[m.z][m.y][m.x] = opponent;
+    const win = isWinFor(b, opponent);
+    b[m.z][m.y][m.x] = EMPTY;
+    if (win) return m;
+  }
+  const [bestMove] = minimax(b, depth, -Infinity, Infinity, true, player);
+  return bestMove || validMoves[Math.floor(validMoves.length / 2)];
+}
+
+/* ===================== ANALYSIS ===================== */
+
+function analyzePosition(b, player) {
+  const validMoves = getValidMoves(b);
+  const depth = parseInt(document.getElementById('depthSelect').value, 10);
+  const results = [];
+  for (const m of validMoves) {
+    b[m.z][m.y][m.x] = player;
+    if (isWinFor(b, player)) {
+      b[m.z][m.y][m.x] = EMPTY;
+      results.push({ col: m.y * COLS + m.x, x: m.x, y: m.y, score: 1000000, label: 'Win!' });
+      continue;
+    }
+    const [, score] = minimax(b, depth - 1, -Infinity, Infinity, false, player);
+    b[m.z][m.y][m.x] = EMPTY;
+    results.push({ col: m.y * COLS + m.x, x: m.x, y: m.y, score, label: formatScore(score) });
+  }
+  results.sort((a, b) => b.score - a.score);
+  return results;
+}
+
+function formatScore(s) {
+  if (s > 900000) return 'Win';
+  if (s < -900000) return 'Lose';
+  if (s > 50) return 'Strong';
+  if (s > 0) return 'Good';
+  if (s > -50) return 'Even';
+  if (s > -200) return 'Weak';
+  return 'Bad';
+}
+
+function showAnalysis(results, move, player) {
+  lastAnalysis = { results, move, player };
+  const yourRank = results.findIndex(r => r.x === move.x && r.y === move.y) + 1;
+  const best = results[0];
+  const yours = results.find(r => r.x === move.x && r.y === move.y);
+  const total = results.length;
+  const playerLabel = player === P1 ? 'Player 1' : (gameMode === 'ai' ? 'You' : 'Player 2');
+  const moveName = `(${move.x + 1},${move.y + 1})`;
+  const bestName = `(${best.x + 1},${best.y + 1})`;
+
+  let rankClass = 'rank-best', rankText = 'Best move!';
+  if (yourRank === 2) { rankClass = 'rank-good'; rankText = 'Excellent move'; }
+  else if (yourRank === 3) { rankClass = 'rank-ok'; rankText = 'Good move'; }
+  else if (yourRank <= total * 0.5) { rankClass = 'rank-ok'; rankText = 'Decent move'; }
+  else { rankClass = 'rank-bad'; rankText = 'Suboptimal move'; }
+
+  if (yourRank === 1) {
+    analysisTextEl.innerHTML = `<span class="${rankClass}">🎯 ${rankText}</span> — ${playerLabel}'s move ${moveName} is the best choice.`;
+  } else {
+    analysisTextEl.innerHTML =
+      `<span class="${rankClass}">⚠️ ${rankText}</span> — ${playerLabel}'s move ${moveName} is ranked ` +
+      `<strong>#${yourRank}</strong> of ${total}. Best was <strong>${bestName}</strong>.`;
+  }
+
+  moveListEl.innerHTML = '';
+  const maxScore = Math.max(...results.map(r => Math.abs(r.score)), 1);
+  for (let i = 0; i < results.length; i++) {
+    const r = results[i];
+    const row = document.createElement('div');
+    row.className = 'move-row';
+    if (r.x === best.x && r.y === best.y) row.classList.add('best');
+    if (r.x === move.x && r.y === move.y) row.classList.add('yours');
+    const barWidth = Math.min(100, Math.abs(r.score) / maxScore * 100);
+    const barColor = r.score > 0 ? 'var(--win)' : (r.score < 0 ? 'var(--bad)' : 'var(--muted)');
+    row.innerHTML = `
+      <div style="flex:1">
+        <div style="display:flex;justify-content:space-between">
+          <span class="col-label">(${r.x+1},${r.y+1})</span>
+          <span class="score">${r.score > 900000 ? 'Win' : r.score < -900000 ? 'Lose' : r.score.toFixed(1)}</span>
+        </div>
+        <div class="bar" style="width:${barWidth}%;background:${barColor}"></div>
+      </div>`;
+    moveListEl.appendChild(row);
+  }
+}
+
+/* ===================== VICTORY ===================== */
+
+function showVictory(winner, msg) {
+  if (!winner) return;
+  const winnerName = winner === P1 ? 'Player 1' : (gameMode === 'ai' ? 'AI' : 'Player 2');
+  const color = winner === P1 ? '#f59e0b' : '#ef4444';
+  victoryTitle.textContent = `${winnerName} Wins!`;
+  victoryTitle.style.color = color;
+  victorySub.textContent = msg.replace('!', '') + '!';
+  victoryOverlay.querySelector('.victory-box').style.borderColor = color;
+  victoryOverlay.querySelector('.victory-box').style.boxShadow = `0 0 60px ${color}44`;
+  victoryOverlay.classList.add('active');
+  spawnConfetti();
+}
+
+function closeVictory() {
+  victoryOverlay.classList.remove('active');
+}
+
+function spawnConfetti() {
+  if (appSettings && appSettings.ui && appSettings.ui.showConfetti === false) return;
+  const count = 60;
+  const colors = ['#22c55e', '#f59e0b', '#ef4444', '#38bdf8', '#a855f7', '#ec4899'];
+  for (let i = 0; i < count; i++) {
+    const el = document.createElement('div');
+    el.className = 'confetti';
+    el.style.left = Math.random() * 100 + 'vw';
+    el.style.background = colors[Math.floor(Math.random() * colors.length)];
+    el.style.width = (6 + Math.random() * 8) + 'px';
+    el.style.height = el.style.width;
+    el.style.borderRadius = Math.random() > 0.5 ? '50%' : '2px';
+    el.style.animationDuration = (1.5 + Math.random() * 2) + 's';
+    el.style.animationDelay = (Math.random() * 0.5) + 's';
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 4000);
+  }
+}
+
+/* ===================== GAME CONTROL ===================== */
+
+function onModeChange() {
+  gameMode = document.getElementById('modeSelect').value;
+  const depthLabel = document.getElementById('depthLabel');
+  const firstLabel = document.getElementById('firstLabel');
+  if (gameMode === '2p') {
+    depthLabel.style.display = 'none';
+    firstLabel.querySelector('select').innerHTML = `
+      <option value="p1" selected>Player 1 (Yellow)</option>
+      <option value="p2">Player 2 (Red)</option>
+    `;
+  } else {
+    depthLabel.style.display = '';
+    firstLabel.querySelector('select').innerHTML = `
+      <option value="p1" selected>You (Yellow)</option>
+      <option value="p2">AI (Red)</option>
+    `;
+  }
+  newGame();
+}
+
+function newGame() {
+  clearTimeout(aiTimer);
+  cancelRolls();
+  thinkingEl.style.display = 'none';
+  tiltMode = document.getElementById('tiltMode').checked;
+  slope = 0;
+  remaining = [0,3,3];
+  hingeHistory = [];
+  document.getElementById('tiltTools').hidden = !tiltMode;
+  document.getElementById('analysisBtn').hidden = tiltMode;
+  document.getElementById('analysisPanel').hidden = tiltMode;
+  document.getElementById('depthLabel').hidden = tiltMode;
+  initBoard();
+  createBoardUI();
+  gameOver = false;
+  moveHistory = [];
+  lastAnalysis = null;
+  analysisTextEl.textContent = 'Make a move to see analysis.';
+  moveListEl.innerHTML = '';
+  closeVictory();
+  gameMode = document.getElementById('modeSelect').value;
+  const first = document.getElementById('firstSelect').value;
+  currentPlayer = first === 'p1' ? P1 : P2;
+  if (gameMode === 'ai' && currentPlayer === P2) {
+    updateStatus();
+    aiTimer = setTimeout(tiltMode ? hingeAI : aiMove, 100);
+  } else {
+    updateStatus();
+  }
+}
+
+function undoMove() {
+  if (tiltMode) {
+    const count = gameMode === 'ai' && hingeHistory.at(-1)?.currentPlayer === P2 && hingeHistory.at(-2)?.currentPlayer === P1 ? 2 : 1;
+    if (hingeHistory.length < count) return;
+    clearTimeout(aiTimer); cancelRolls(); hideDropGhost(); closeVictory();
+    const snapshot = hingeHistory.splice(-count)[0];
+    ({board,slope,remaining,currentPlayer} = snapshot);
+    gameOver = false; updateAllCells(); updateStatus();
+    if(gameMode === 'ai' && currentPlayer === P2) aiTimer = setTimeout(hingeAI, 100);
+    return;
+  }
+  if (moveHistory.length === 0 || gameOver) return;
+  if (gameMode === 'ai') {
+    if (moveHistory.length < 2) return;
+    const ai = moveHistory.pop();
+    board[ai.z][ai.y][ai.x] = EMPTY;
+    const human = moveHistory.pop();
+    board[human.z][human.y][human.x] = EMPTY;
+    currentPlayer = P1;
+  } else {
+    const last = moveHistory.pop();
+    board[last.z][last.y][last.x] = EMPTY;
+    currentPlayer = last.player;
+  }
+  updateAllCells();
+  gameOver = false;
+  analysisTextEl.textContent = 'Make a move to see analysis.';
+  moveListEl.innerHTML = '';
+  updateStatus();
+}
+
+function toggleAnalysis() {
+  analysisEnabled = !analysisEnabled;
+  document.getElementById('analysisBtn').textContent = analysisEnabled ? 'Analysis: ON' : 'Analysis: OFF';
+}
+
+/* ===================== INIT ===================== */
+
+let tiltMode = true, slope = 0, remaining, hingeHistory, aiTimer;
+const tiltButtons = [...document.querySelectorAll('[data-tilt]')];
+for(const button of tiltButtons) button.onclick = () => hingedMove({tilt:Number(button.dataset.tilt)});
+const copyBoard = b => b.map(layer => layer.map(row => row.slice()));
+// ponytail: fixed, stepped pitch and discrete gravity; simulate continuous angles only if they affect the rules.
+function settle(b, pitch, trace=false) {
+  const rolls = [];
+  for(let z=0;z<LAYERS;z++) for(let i=0;i<ROWS;i++) for(let x=0;x<COLS;x++) {
+    const y = pitch>0 ? ROWS-1-i : i;
+    const color = b[z][y][x]; if(!color) continue;
+    let h=z, r=y;
+    const path = trace ? [[h,r,x]] : null;
+    while(true) {
+      if(h>0 && !b[h-1][r][x]) --h;
+      else if(pitch && inBounds(h,r+pitch,x) && !b[h][r+pitch][x]) r+=pitch;
+      else break;
+      if(trace) path.push([h,r,x]);
+    }
+    if(h===z && r===y) continue;
+    b[z][y][x]=EMPTY; b[h][r][x]=color;
+    if(trace) rolls.push({path,color});
+  }
+  return rolls;
+}
+function renderHinge(){
+  const labels = {'-1':'Front downhill',0:'Level',1:'Rear downhill'};
+  document.getElementById('hingeDeck').style.setProperty('--pitch', `${-35+slope*27}deg`);
+  document.getElementById('tiltReadout').textContent = `${labels[slope]} · Yellow: ${remaining[P1]} tilts · Red: ${remaining[P2]} tilts`;
+  for(const button of tiltButtons){
+    const active=Number(button.dataset.tilt)===slope;
+    button.setAttribute('aria-pressed',String(active));
+    button.disabled=active||gameOver||!remaining[currentPlayer]||(gameMode==='ai'&&currentPlayer===P2);
+  }
+}
+function cancelRolls(){
+  for(const ghost of document.querySelectorAll('.rolling-ball')) ghost.getAnimations().forEach(a=>a.cancel());
+}
+function animateRolls(rolls){
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  for(const {path,color} of rolls){
+    const target=getCellEl(...path.at(-1)), rect=target.getBoundingClientRect();
+    const ghost=document.createElement('div'); ghost.className=`cell p${color} rolling-ball`;
+    Object.assign(ghost.style,{position:'fixed',left:`${rect.left}px`,top:`${rect.top}px`,width:`${rect.width}px`,pointerEvents:'none',zIndex:12});
+    document.body.append(ghost); target.classList.remove(`p${color}`);
+    const frames=path.map(cell=>{const r=getCellEl(...cell).getBoundingClientRect();return {transform:`translate(${r.left-rect.left}px,${r.top-rect.top}px)`};});
+    const a=ghost.animate(frames,{duration:300,easing:'ease-in-out'});
+    a.finished.then(()=>{ghost.remove();updateAllCells();if(gameOver){highlightWin(P1);highlightWin(P2);}},()=>ghost.remove());
+  }
+}
+function hingedMove(move, fromAI=false){
+  if(gameOver || (gameMode==='ai' && currentPlayer===P2 && !fromAI)) return false;
+  const tilt=move.tilt, z=tilt===undefined?getNextOpenZ(move.x,move.y):-1;
+  if(tilt===undefined ? z===-1 : ![-1,0,1].includes(tilt)||tilt===slope||!remaining[currentPlayer]) return false;
+  cancelRolls(); hideDropGhost();
+  hingeHistory.push({board:copyBoard(board),slope,remaining:remaining.slice(),currentPlayer});
+  if(tilt===undefined) board[z][move.y][move.x]=currentPlayer;
+  else { slope=tilt; remaining[currentPlayer]--; }
+  const rolls=settle(board,slope,true);
+  updateAllCells(); animateRolls(rolls);
+  const yellow=checkWin(P1), red=checkWin(P2);
+  if(yellow||red||isDraw()) {
+    const winner=yellow===red?null:yellow?P1:P2;
+    endGame(yellow&&red?'Draw — both colors connect four.':!winner?'Draw — cube is full.':`${winner===P1?'Yellow':'Red'} wins!`,winner);
+    if(yellow&&red){highlightWin(P1);highlightWin(P2);}
+    renderHinge();return true;
+  }
+  currentPlayer=currentPlayer===P1?P2:P1;updateStatus();
+  if(gameMode==='ai'&&currentPlayer===P2) aiTimer=setTimeout(hingeAI,360);
+  return true;
+}
+function hingeAI(){
+  if(gameOver||!tiltMode||gameMode!=='ai'||currentPlayer!==P2)return;
+  const candidates = getValidMoves(board);
+  if(remaining[P2]) for(const tilt of [-1,0,1]) if(tilt!==slope)candidates.push({tilt});
+  let best=-Infinity, choice;
+  for(const move of candidates){
+    const b=copyBoard(board);
+    if(move.tilt===undefined)b[getNextOpenZ(move.x,move.y)][move.y][move.x]=P2;
+    settle(b,move.tilt??slope);
+    const red=isWinFor(b,P2),yellow=isWinFor(b,P1);
+    const score=red||yellow ? (Number(red)-Number(yellow))*1e9 : evaluateBoard(b,P2)-(move.tilt===undefined?0:8);
+    if(score>best){best=score;choice=move;}
+  }
+  if(choice)hingedMove(choice,true);
+}
+function testHinge(){
+  const assert=(ok,msg)=>{if(!ok)throw Error(msg);};
+  const cube=()=>board.map(layer=>layer.map(row=>row.map(()=>EMPTY)));
+  const b=cube();b[1][1][0]=P1;b[0][1][0]=P2;
+  settle(b,1);
+  assert(b[0][3][0]===P2&&b[0][2][0]===P1,'rear roll and stacking');
+  settle(b,-1);
+  assert(b[0][0][0]===P1&&b[0][1][0]===P2,'front roll preserves order');
+  const c=cube();for(let x=0;x<COLS;x++)c[0][x][x]=P1;
+  settle(c,1);assert(isWinFor(c,P1),'rolling creates a line');
+}
+newGame();
+testHinge();
+</script>
+</body>
+</html>

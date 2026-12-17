@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Tilt Four</title>
+<style>
+:root{color-scheme:dark;font:16px system-ui;color:#f6f7ff;background:#121529}*{box-sizing:border-box}body{margin:0;padding:clamp(12px,4vw,36px)}main{max-width:570px;margin:auto}h1{font-size:clamp(2rem,8vw,3.8rem);line-height:1;margin:0;letter-spacing:-.06em}p{line-height:1.45;color:#d0d7ef}.bar,.tilts{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.bar{justify-content:space-between;margin-bottom:12px}.tilts{margin-top:16px}button{font:inherit;color:inherit;background:#28325b;border:1px solid #596a9b;border-radius:9px;min-height:44px;padding:5px 10px;cursor:pointer}button:disabled{opacity:.55;cursor:default}button:hover:not(:disabled),button[aria-pressed=true]{background:#415890}button:focus-visible{outline:3px solid #fff;outline-offset:2px}.frame{background:#324680;padding:7px;border:5px solid #5570b6;border-radius:17px;box-shadow:0 10px 24px #08091580}.field{position:relative;aspect-ratio:7/6}.slots,#balls,#lanes{position:absolute;inset:0}.slots,#lanes{display:grid;grid-template:repeat(6,1fr)/repeat(7,1fr)}.slot{border-radius:50%;aspect-ratio:1;width:84%;place-self:center;background:#121b3c;box-shadow:inset 0 3px 7px #080e29}.ball{position:absolute;left:1.14%;top:1.33%;width:12%;aspect-ratio:1;border-radius:50%;transform:translate(calc(var(--x)*119%),calc(var(--y)*119%));transition:transform .32s ease;display:grid;place-items:center;box-shadow:inset 0 0 0 1px #ffffff38,0 3px 5px #090f2f75}.pink{background:radial-gradient(circle at 30% 25%,#ffd1dc,#ff567e 38%,#b81746 79%)}.gold{background:radial-gradient(circle at 30% 25%,#fff5b4,#ffc649 38%,#bc630e 79%)}.gold::after{content:'';width:25%;aspect-ratio:1;border:2px solid #572b0a;border-radius:50%}.win{outline:3px solid white;outline-offset:-3px}#lanes button{min-height:0;min-width:0;padding:0;background:transparent;border:0;display:flex;justify-content:center;align-items:flex-start}#lanes.side button{justify-content:flex-start;align-items:center}#lanes.left button{justify-content:flex-end}#lanes.up button{align-items:flex-end}#lanes button:hover:not(:disabled),#lanes button:focus-visible{background:#d6e0ff36;outline-offset:-3px}#lanes span{font-size:.77rem;background:#081231;padding:1px 5px;border-radius:4px}small{display:block;color:#d0d7ef}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}@media(prefers-reduced-motion:reduce){.ball{transition:none}}
+</style>
+<main><h1>Tilt Four</h1><p>Connect four. On your turn, drop a ball <strong>or</strong> tilt the board. Every ball rolls downhill. You and Gold each get three tilts.</p>
+<div class="bar"><strong id="status" role="status"></strong><button id="reset">New game</button></div>
+<div class="frame"><div class="field"><div class="slots" aria-hidden="true"></div><div id="balls" aria-hidden="true"></div><div id="lanes" role="group" aria-label="Drop a ball"></div></div></div>
+<p id="positions" class="sr"></p><div class="tilts" role="group" aria-label="Tilt the board"><strong>Downhill:</strong><button data-dir="down">↓ Down</button><button data-dir="left">← Left</button><button data-dir="up">↑ Up</button><button data-dir="right">→ Right</button></div>
+<p id="stock"></p><small>Click a lane or press 1–7 to drop. If both colors connect on a tilt, it’s a draw.</small></main>
+<script>
+'use strict';
+const W=7,H=6,N=W*H, dirs=['down','left','up','right'];
+const initial=()=>({board:Array(N).fill(0),dir:'down',turn:1,tilts:[3,3]});
+const horizontal=d=>d==='left'||d==='right';
+// ponytail: cardinal, grid-based gravity; use continuous physics only if angled motion becomes part of the rules.
+const paths=Object.fromEntries(dirs.map(d=>[d,Array.from({length:horizontal(d)?H:W},(_,i)=>Array.from({length:horizontal(d)?W:H},(_,j)=>horizontal(d)?i*W+(d==='left'?j:W-1-j):(d==='up'?j:H-1-j)*W+i))]));
+const lines=[];
+for(let y=0;y<H;y++)for(let x=0;x<W;x++)for(const [dx,dy] of [[1,0],[0,1],[1,1],[-1,1]]){
+  if(x+3*dx>=0&&x+3*dx<W&&y+3*dy<H)lines.push(Array.from({length:4},(_,i)=>(y+i*dy)*W+x+i*dx));
+}
+function result(board){
+  const wins=lines.filter(line=>board[line[0]]&&line.every(i=>Math.sign(board[i])===Math.sign(board[line[0]])));
+  const colors=new Set(wins.map(line=>Math.sign(board[line[0]])));
+  return {winner:colors.size===1?[...colors][0]:colors.size===2||board.every(Boolean)?0:null,wins:wins.flat()};
+}
+const player=s=>s.turn===1?0:1;
+function moves(s){return [3,2,4,1,5,0,6].filter(i=>paths[s.dir][i]?.some(j=>!s.board[j])).concat(s.tilts[player(s)]?dirs.filter(d=>d!==s.dir):[]);}
+function play(s,move){
+  const {turn}=s,board=s.board.slice(),tilts=s.tilts.slice();let dir=s.dir;
+  if(typeof move==='number'){
+    const i=paths[dir][move]?.find(j=>!board[j]);if(i===undefined)return null;
+    board[i]=turn*(1+board.filter(Boolean).length);
+  }else{
+    if(!dirs.includes(move)||move===dir||!tilts[player(s)])return null;
+    tilts[player(s)]--;dir=move;
+    for(const lane of paths[dir]){
+      const balls=lane.map(i=>board[i]).filter(Boolean);
+      lane.forEach((i,j)=>{board[i]=balls[j]||0;});
+    }
+  }
+  return {board,dir,turn:-turn,tilts};
+}
+function search(s,depth,alpha,beta){
+  const {winner}=result(s.board);
+  if(winner!==null)return -winner*(100000+depth);
+  if(!depth){
+    let score=0;
+    for(const line of lines){let pink=0,gold=0;for(const i of line){pink+=s.board[i]>0;gold+=s.board[i]<0;}
+      if(!pink)score+=[0,1,6,30][gold];if(!gold)score-=[0,1,6,30][pink];}
+    return score;
+  }
+  const max=s.turn===-1;let best=max?-Infinity:Infinity;
+  for(const move of moves(s)){
+    const score=search(play(s,move),depth-1,alpha,beta);
+    if(max){best=Math.max(best,score);alpha=Math.max(alpha,best);}
+    else{best=Math.min(best,score);beta=Math.min(beta,best);}
+    if(alpha>=beta)break;
+  }
+  return best;
+}
+function pick(s){
+  let best=-Infinity,choice;
+  for(const move of moves(s)){
+    const score=search(play(s,move),2,best,Infinity);
+    if(score>best){best=score;choice=move;}
+  }
+  return choice;
+}
+function selfTest(){
+  const assert=(ok,msg)=>{if(!ok)throw Error(msg);};
+  const s=play(play(initial(),1),1);
+  assert(s.board[36]===1&&s.board[29]===-2,'drop order');
+  for(const [d,a,b] of [['up',8,1],['right',41,34],['left',35,28]]){
+    const t=play(s,d);assert(t.board[a]===1&&t.board[b]===-2&&t.board.filter(Boolean).length===2&&t.tilts[0]===2,'pack '+d);
+    const back=play(t,'down');assert(paths.down.every(l=>l.map(i=>Boolean(back.board[i])).join('').indexOf('falsetrue')===-1),'pack down');
+  }
+  assert(play(s,'down')===null&&play({...s,tilts:[0,3]},'left')===null&&play(s,7)===null,'illegal moves');
+  const t=initial();[36,30,24,18].forEach((i,j)=>t.board[i]=j+1);
+  assert(result(t.board).winner===1,'diagonal win');
+  [0,1,2,3].forEach((i,j)=>t.board[i]=-j-5);
+  assert(result(t.board).winner===0,'simultaneous win');
+  const tactical={...initial(),turn:-1};[35,36,37].forEach((i,j)=>tactical.board[i]=-j-1);
+  assert(pick(tactical)===3,'AI takes immediate win');
+  const roll=initial();[0,8,16,24].forEach((i,j)=>roll.board[i]=j+1);
+  assert(result(play(roll,'left').board).winner===1,'tilt can win');
+}
+selfTest();
+if(typeof document!=='undefined'){
+  const $=sel=>document.querySelector(sel), laneBox=$('#lanes'), ballBox=$('#balls');
+  const tiltButtons=[...document.querySelectorAll('[data-dir]')], tiles=new Map();
+  function element(tag,cls){const e=document.createElement(tag);e.className=cls;return e;}
+  $('.slots').append(...Array.from({length:N},()=>element('div','slot')));
+  let s=initial(),timer,renderedDir;
+  const xy=i=>[i%W,Math.floor(i/W)];
+  function position(el,[x,y]){el.style.setProperty('--x',x);el.style.setProperty('--y',y);}
+  function render(){
+    const {winner,wins}=result(s.board),human=winner===null&&s.turn===1;
+    $('#status').textContent=winner===1?'You win!':winner===-1?'Gold wins.':winner===0?'Draw.':human?'Your turn · Pink':'Gold is thinking…';
+    $('#stock').textContent=`Pink: ${s.tilts[0]} tilts left · Gold: ${s.tilts[1]} tilts left`;
+    $('#positions').textContent=Array.from({length:H},(_,y)=>`Row ${y+1}: ${s.board.slice(y*W,(y+1)*W).map(v=>v>0?'pink':v<0?'gold':'empty').join(', ')}.`).join(' ');
+    const side=horizontal(s.dir);
+    s.board.forEach((id,i)=>{
+      if(!id)return;let el=tiles.get(id);
+      if(!el){
+        el=element('div',`ball ${id>0?'pink':'gold'}`);
+        const [x,y]=xy(i),lane=paths[s.dir][side?y:x],[a,b]=xy(lane.at(-1)),[c,d]=xy(lane.at(-2));
+        position(el,[2*a-c,2*b-d]);ballBox.append(el);el.getBoundingClientRect();tiles.set(id,el);
+      }
+      position(el,xy(i));el.classList.toggle('win',wins.includes(i));
+    });
+    if(renderedDir!==s.dir){
+      renderedDir=s.dir;laneBox.className=`${side?'side ':''}${s.dir}`;laneBox.replaceChildren();
+      paths[s.dir].forEach((_,i)=>{
+        const b=element('button',''), label=element('span','');label.textContent=i+1;b.append(label);
+        b.setAttribute('aria-label',`Drop into ${side?'row':'column'} ${i+1}`);
+        b.style.gridColumn=side?'1 / -1':i+1;b.style.gridRow=side?i+1:'1 / -1';
+        b.onclick=()=>act(i);laneBox.append(b);
+      });
+    }
+    [...laneBox.children].forEach((b,i)=>{b.disabled=!human||paths[s.dir][i].every(j=>s.board[j]);});
+    tiltButtons.forEach(b=>{b.disabled=!human||!s.tilts[0]||b.dataset.dir===s.dir;b.setAttribute('aria-pressed',String(b.dataset.dir===s.dir));});
+  }
+  function act(move){
+    if(s.turn!==1||result(s.board).winner!==null)return false;
+    const next=play(s,move);if(!next)return false;
+    s=next;render();
+    if(result(s.board).winner===null)timer=setTimeout(()=>{s=play(s,pick(s));render();},430);
+    return true;
+  }
+  tiltButtons.forEach(b=>{b.onclick=()=>act(b.dataset.dir);});
+  $('#reset').onclick=()=>{clearTimeout(timer);s=initial();tiles.clear();ballBox.replaceChildren();render();};
+  document.addEventListener('keydown',e=>{
+    if(e.ctrlKey||e.altKey||e.metaKey||e.shiftKey||e.repeat)return;
+    if(/^[1-7]$/.test(e.key)&&act(Number(e.key)-1))e.preventDefault();
+  });
+  render();
+}
+</script></html>
