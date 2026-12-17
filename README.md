@@ -22,3 +22,5 @@ Open one of the linked HTML files on GitHub and click **Download raw file**. The
 
 - **Tilt Four:** Click a lane or press **1–7** to drop a piece. Use the **Downhill** buttons to choose which way the board tilts.
 - **Score Four:** Click a column to drop a piece. In **Hinged tilt mode**, use **Lower rear**, **Level**, or **Raise rear** to change the board angle.
+
+In **Score Four** with **Hinged tilt mode** on, dropping a piece or tilting the board uses your turn. If both colors connect on the same tilt, the game is a draw. Turn off **Hinged tilt mode** to use the in-game move analysis.
